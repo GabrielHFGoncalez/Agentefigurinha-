@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FigurinhaCerta - Organize seu album da Copa 2026</title>
+    <meta
+      name="description"
+      content="Um robo de WhatsApp para cadastrar figurinhas por foto, consultar o que falta por pais e controlar repetidas."
+    />
+    <style>
+      :root {
+        color-scheme: light;
+        --green: #00a859;
+        --green-dark: #007a42;
+        --yellow: #ffcc29;
+        --blue: #1f4fa3;
+        --ink: #102033;
+        --muted: #5e6a78;
+        --surface: #ffffff;
+        --soft: #f3f8f5;
+        --danger: #b42318;
+        font-family:
+          Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+          "Segoe UI", sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background:
+          radial-gradient(circle at top left, rgba(255, 204, 41, 0.22), transparent 28rem),
+          linear-gradient(180deg, #f8fff9 0%, #ffffff 44%, #f4f8ff 100%);
+        color: var(--ink);
+      }
+
+      a {
+        color: inherit;
+      }
+
+      .page {
+        min-height: 100vh;
+      }
+
+      .nav {
+        align-items: center;
+        display: flex;
+        justify-content: space-between;
+        margin: 0 auto;
+        max-width: 1120px;
+        padding: 24px 20px;
+      }
+
+      .brand {
+        align-items: center;
+        display: flex;
+        font-size: 1.15rem;
+        font-weight: 800;
+        gap: 10px;
+        letter-spacing: -0.03em;
+      }
+
+      .brand-mark {
+        align-items: center;
+        background: linear-gradient(135deg, var(--green), var(--blue));
+        border-radius: 14px;
+        color: white;
+        display: inline-flex;
+        height: 42px;
+        justify-content: center;
+        width: 42px;
+      }
+
+      .pill {
+        background: rgba(0, 168, 89, 0.1);
+        border: 1px solid rgba(0, 168, 89, 0.18);
+        border-radius: 999px;
+        color: var(--green-dark);
+        font-size: 0.9rem;
+        font-weight: 700;
+        padding: 10px 14px;
+      }
+
+      .hero {
+        display: grid;
+        gap: 44px;
+        grid-template-columns: minmax(0, 1.08fr) minmax(320px, 0.72fr);
+        margin: 0 auto;
+        max-width: 1120px;
+        padding: 48px 20px 72px;
+      }
+
+      .eyebrow {
+        align-items: center;
+        background: #fff7d6;
+        border: 1px solid rgba(255, 204, 41, 0.6);
+        border-radius: 999px;
+        color: #715100;
+        display: inline-flex;
+        font-weight: 800;
+        gap: 8px;
+        margin-bottom: 18px;
+        padding: 9px 13px;
+      }
+
+      h1 {
+        font-size: clamp(2.8rem, 8vw, 5.8rem);
+        letter-spacing: -0.075em;
+        line-height: 0.92;
+        margin: 0 0 24px;
+      }
+
+      .hero-copy {
+        color: var(--muted);
+        font-size: 1.25rem;
+        line-height: 1.6;
+        margin: 0 0 30px;
+        max-width: 680px;
+      }
+
+      .benefits {
+        display: grid;
+        gap: 14px;
+        list-style: none;
+        margin: 0 0 34px;
+        padding: 0;
+      }
+
+      .benefits li {
+        align-items: center;
+        display: flex;
+        font-size: 1.05rem;
+        font-weight: 700;
+        gap: 10px;
+      }
+
+      .check {
+        align-items: center;
+        background: var(--green);
+        border-radius: 999px;
+        color: white;
+        display: inline-flex;
+        flex: 0 0 24px;
+        height: 24px;
+        justify-content: center;
+        width: 24px;
+      }
+
+      .cta-row {
+        align-items: center;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 18px;
+      }
+
+      .price {
+        font-size: 1rem;
+      }
+
+      .price strong {
+        display: block;
+        font-size: 2rem;
+        letter-spacing: -0.04em;
+      }
+
+      .card {
+        background: rgba(255, 255, 255, 0.86);
+        border: 1px solid rgba(16, 32, 51, 0.08);
+        border-radius: 28px;
+        box-shadow: 0 26px 80px rgba(16, 32, 51, 0.12);
+        padding: 28px;
+      }
+
+      .checkout-card {
+        position: sticky;
+        top: 22px;
+      }
+
+      .checkout-card h2 {
+        font-size: 1.8rem;
+        letter-spacing: -0.05em;
+        margin: 0 0 8px;
+      }
+
+      .checkout-card p {
+        color: var(--muted);
+        line-height: 1.55;
+        margin: 0 0 22px;
+      }
+
+      label {
+        display: block;
+        font-size: 0.9rem;
+        font-weight: 800;
+        margin-bottom: 8px;
+      }
+
+      input {
+        background: #f8fafc;
+        border: 1px solid #d8e0ea;
+        border-radius: 16px;
+        color: var(--ink);
+        font: inherit;
+        margin-bottom: 16px;
+        outline: none;
+        padding: 15px 16px;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        width: 100%;
+      }
+
+      input:focus {
+        border-color: var(--green);
+        box-shadow: 0 0 0 4px rgba(0, 168, 89, 0.12);
+      }
+
+      .button {
+        align-items: center;
+        background: linear-gradient(135deg, var(--green), var(--green-dark));
+        border: 0;
+        border-radius: 18px;
+        box-shadow: 0 16px 28px rgba(0, 122, 66, 0.28);
+        color: #ffffff;
+        cursor: pointer;
+        display: inline-flex;
+        font: inherit;
+        font-weight: 900;
+        justify-content: center;
+        padding: 16px 22px;
+        text-decoration: none;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+      }
+
+      .button:hover {
+        box-shadow: 0 20px 34px rgba(0, 122, 66, 0.34);
+        transform: translateY(-1px);
+      }
+
+      .button:disabled {
+        cursor: wait;
+        opacity: 0.7;
+        transform: none;
+      }
+
+      .button.full {
+        width: 100%;
+      }
+
+      .notice {
+        border-radius: 16px;
+        display: none;
+        font-size: 0.94rem;
+        line-height: 1.45;
+        margin-top: 16px;
+        padding: 14px 15px;
+      }
+
+      .notice.show {
+        display: block;
+      }
+
+      .notice.error {
+        background: #fff1f0;
+        color: var(--danger);
+      }
+
+      .notice.success {
+        background: #ecfdf3;
+        color: var(--green-dark);
+      }
+
+      .section {
+        margin: 0 auto;
+        max-width: 1120px;
+        padding: 32px 20px 76px;
+      }
+
+      .section h2 {
+        font-size: clamp(2rem, 4vw, 3.5rem);
+        letter-spacing: -0.065em;
+        line-height: 1;
+        margin: 0 0 26px;
+        text-align: center;
+      }
+
+      .grid {
+        display: grid;
+        gap: 18px;
+        grid-template-columns: repeat(3, 1fr);
+      }
+
+      .feature {
+        background: var(--surface);
+        border: 1px solid rgba(16, 32, 51, 0.08);
+        border-radius: 24px;
+        padding: 24px;
+      }
+
+      .feature-icon {
+        font-size: 2.2rem;
+        margin-bottom: 14px;
+      }
+
+      .feature h3 {
+        font-size: 1.2rem;
+        margin: 0 0 8px;
+      }
+
+      .feature p {
+        color: var(--muted);
+        line-height: 1.55;
+        margin: 0;
+      }
+
+      .whatsapp-demo {
+        background: #e5f8ec;
+        border-radius: 28px;
+        margin-top: 22px;
+        padding: 18px;
+      }
+
+      .bubble {
+        background: #ffffff;
+        border-radius: 18px 18px 18px 4px;
+        box-shadow: 0 8px 24px rgba(16, 32, 51, 0.08);
+        line-height: 1.5;
+        margin-bottom: 12px;
+        padding: 14px 16px;
+      }
+
+      .bubble.user {
+        background: #dcf8c6;
+        border-radius: 18px 18px 4px 18px;
+        margin-left: auto;
+        max-width: 84%;
+      }
+
+      footer {
+        color: var(--muted);
+        padding: 28px 20px 44px;
+        text-align: center;
+      }
+
+      @media (max-width: 880px) {
+        .hero,
+        .grid {
+          grid-template-columns: 1fr;
+        }
+
+        .checkout-card {
+          position: static;
+        }
+
+        .nav {
+          align-items: flex-start;
+          gap: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <nav class="nav" aria-label="Navegacao principal">
+        <div class="brand">
+          <span class="brand-mark">FC</span>
+          <span>FigurinhaCerta</span>
+        </div>
+        <span class="pill">Acesso vitalicio por R$9,90</span>
+      </nav>
+
+      <section class="hero">
+        <div>
+          <span class="eyebrow">Copa 2026 sem bagunca</span>
+          <h1>Seu album organizado pelo WhatsApp.</h1>
+          <p class="hero-copy">
+            Envie foto da pagina do album, consulte por pais e veja repetidas em segundos.
+            O FigurinhaCerta usa IA para transformar seu WhatsApp em um assistente de
+            troca de figurinhas.
+          </p>
+
+          <ul class="benefits" aria-label="Beneficios">
+            <li><span class="check">✓</span> Cadastra figurinhas por foto com GPT-4o mini.</li>
+            <li><span class="check">✓</span> Mostra o que falta por selecao, pais ou codigo.</li>
+            <li><span class="check">✓</span> Lista repetidas para trocas certeiras.</li>
+          </ul>
+
+          <div class="cta-row">
+            <a class="button" href="#comprar">Comprar acesso agora</a>
+            <div class="price">
+              Pagamento unico
+              <strong>R$9,90</strong>
+            </div>
+          </div>
+
+          <div class="whatsapp-demo" aria-label="Exemplo de conversa no WhatsApp">
+            <div class="bubble user">Brasil</div>
+            <div class="bubble">
+              🇧🇷 <strong>Brasil</strong><br />
+              ✅ Coladas: 12<br />
+              ❌ Faltando: 8<br />
+              🔄 Repetidas: 3<br /><br />
+              <strong>Faltam:</strong><br />
+              BRA-4, BRA-7, BRA-12, BRA-18
+            </div>
+          </div>
+        </div>
+
+        <aside class="card checkout-card" id="comprar">
+          <h2>Comece agora</h2>
+          <p>
+            Preencha seus dados para criar o checkout seguro do Mercado Pago. Apos o
+            pagamento aprovado, o robo envia a mensagem de boas-vindas no WhatsApp.
+          </p>
+
+          <form id="checkout-form">
+            <label for="nome">Nome</label>
+            <input id="nome" name="nome" autocomplete="name" required placeholder="Seu nome" />
+
+            <label for="telefone">WhatsApp com DDD</label>
+            <input
+              id="telefone"
+              name="telefone"
+              autocomplete="tel"
+              inputmode="tel"
+              required
+              placeholder="(11) 99999-9999"
+            />
+
+            <label for="email">Email opcional</label>
+            <input id="email" name="email" autocomplete="email" type="email" placeholder="voce@email.com" />
+
+            <button class="button full" id="checkout-button" type="submit">
+              Pagar R$9,90 no Mercado Pago
+            </button>
+          </form>
+
+          <div class="notice" id="checkout-notice" role="status" aria-live="polite"></div>
+        </aside>
+      </section>
+
+      <section class="section">
+        <h2>O que o robo faz por voce</h2>
+        <div class="grid">
+          <article class="feature">
+            <div class="feature-icon">📸</div>
+            <h3>Cadastro por foto</h3>
+            <p>
+              Mande uma foto da pagina do album e a IA identifica as figurinhas coladas.
+            </p>
+          </article>
+          <article class="feature">
+            <div class="feature-icon">🔍</div>
+            <h3>Consulta por pais</h3>
+            <p>
+              Pergunte por Brasil, ARG ou outro pais para ver coladas, faltantes e repetidas.
+            </p>
+          </article>
+          <article class="feature">
+            <div class="feature-icon">🔄</div>
+            <h3>Trocas certeiras</h3>
+            <p>
+              Veja suas repetidas antes de ir para grupos, bancas e encontros de troca.
+            </p>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      FigurinhaCerta - Produto independente para colecionadores da Copa 2026.
+    </footer>
+
+    <script>
+      window.FIGURINHACERTA_CONFIG = {
+        checkoutWebhookUrl: "https://SEU-N8N.railway.app/webhook/criar-preferencia"
+      };
+
+      const form = document.querySelector("#checkout-form");
+      const button = document.querySelector("#checkout-button");
+      const notice = document.querySelector("#checkout-notice");
+
+      function normalizeBrazilianPhone(value) {
+        const digits = value.replace(/\D/g, "");
+        if (digits.startsWith("55")) return digits;
+        return `55${digits}`;
+      }
+
+      function showNotice(type, message) {
+        notice.className = `notice show ${type}`;
+        notice.textContent = message;
+      }
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        button.disabled = true;
+        button.textContent = "Criando checkout...";
+        showNotice("success", "Aguarde enquanto abrimos o Mercado Pago.");
+
+        const formData = new FormData(form);
+        const payload = {
+          nome: String(formData.get("nome") || "").trim(),
+          telefone: normalizeBrazilianPhone(String(formData.get("telefone") || "")),
+          email: String(formData.get("email") || "").trim()
+        };
+
+        try {
+          const response = await fetch(window.FIGURINHACERTA_CONFIG.checkoutWebhookUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+
+          if (!response.ok) {
+            throw new Error("Nao foi possivel criar o checkout.");
+          }
+
+          const data = await response.json();
+          const checkoutUrl = data.init_point || data.sandbox_init_point;
+
+          if (!checkoutUrl) {
+            throw new Error("Resposta do checkout sem URL de pagamento.");
+          }
+
+          window.location.href = checkoutUrl;
+        } catch (error) {
+          showNotice(
+            "error",
+            "Nao conseguimos abrir o checkout agora. Confira a configuracao do webhook N8N e tente novamente."
+          );
+          button.disabled = false;
+          button.textContent = "Pagar R$9,90 no Mercado Pago";
+        }
+      });
+    </script>
+  </body>
+</html>

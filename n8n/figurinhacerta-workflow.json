@@ -1,0 +1,319 @@
+{
+  "name": "FigurinhaCerta - Pagamento e Bot WhatsApp",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "criar-preferencia",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "webhook-criar-preferencia",
+      "name": "Webhook - Criar Preferencia",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -980,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst baseUrl = process.env.PUBLIC_BASE_URL || 'https://figurinhacerta.com.br';\n\nconst nome = String(body.nome || '').trim();\nconst telefone = String(body.telefone || body.whatsapp || '').replace(/\\D/g, '');\nconst email = String(body.email || '').trim();\n\nif (!nome || !telefone) {\n  throw new Error('Nome e telefone sao obrigatorios para criar o checkout.');\n}\n\nreturn [\n  {\n    json: {\n      items: [\n        {\n          title: 'FigurinhaCerta - Acesso Vitalicio',\n          quantity: 1,\n          unit_price: 9.9,\n          currency_id: 'BRL'\n        }\n      ],\n      payer: {\n        email: email || undefined,\n        phone: {\n          number: telefone\n        }\n      },\n      back_urls: {\n        success: `${baseUrl}/obrigado`,\n        pending: `${baseUrl}/obrigado`,\n        failure: baseUrl\n      },\n      auto_return: 'approved',\n      notification_url: `${process.env.N8N_PUBLIC_URL || 'https://SEU-N8N.railway.app'}/webhook/mp-pagamento`,\n      metadata: {\n        whatsapp: telefone,\n        nome,\n        email\n      }\n    }\n  }\n];\n"
+      },
+      "id": "code-montar-preferencia",
+      "name": "Montar Preferencia Mercado Pago",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -760,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.mercadopago.com/checkout/preferences",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.MP_ACCESS_TOKEN}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "http-criar-preferencia-mp",
+      "name": "Mercado Pago - Criar Preferencia",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -520,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { init_point: $json.init_point, sandbox_init_point: $json.sandbox_init_point, id: $json.id } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "respond-checkout",
+      "name": "Responder Checkout",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        -280,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mp-pagamento",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-mp-pagamento",
+      "name": "Webhook - Mercado Pago",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -980,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.mercadopago.com/v1/payments/{{$json.body.data.id || $json.data.id}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.MP_ACCESS_TOKEN}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "http-buscar-pagamento",
+      "name": "Mercado Pago - Buscar Pagamento",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const payment = $input.first().json;\n\nif (payment.status !== 'approved') {\n  return [\n    {\n      json: {\n        approved: false,\n        status: payment.status\n      }\n    }\n  ];\n}\n\nconst metadata = payment.metadata || {};\nconst whatsapp = String(metadata.whatsapp || payment.additional_info?.payer?.phone?.number || '').replace(/\\D/g, '');\nconst nome = String(metadata.nome || payment.payer?.first_name || 'colecionador').trim();\nconst email = String(metadata.email || payment.payer?.email || '').trim();\n\nif (!whatsapp) {\n  throw new Error('Pagamento aprovado sem whatsapp em metadata.');\n}\n\nconst supabaseUrl = process.env.SUPABASE_URL;\nconst supabaseKey = process.env.SUPABASE_KEY;\nconst zapiInstance = process.env.ZAPI_INSTANCE_ID;\nconst zapiToken = process.env.ZAPI_TOKEN;\n\nif (!supabaseUrl || !supabaseKey || !zapiInstance || !zapiToken) {\n  throw new Error('Variaveis SUPABASE_URL, SUPABASE_KEY, ZAPI_INSTANCE_ID e ZAPI_TOKEN sao obrigatorias.');\n}\n\nconst supabaseHeaders = {\n  apikey: supabaseKey,\n  Authorization: `Bearer ${supabaseKey}`,\n  'Content-Type': 'application/json',\n  Prefer: 'resolution=merge-duplicates,return=representation'\n};\n\nasync function supabase(path, options = {}) {\n  const response = await fetch(`${supabaseUrl}/rest/v1/${path}`, {\n    ...options,\n    headers: {\n      ...supabaseHeaders,\n      ...(options.headers || {})\n    }\n  });\n\n  if (!response.ok) {\n    const text = await response.text();\n    throw new Error(`Supabase ${path}: ${response.status} ${text}`);\n  }\n\n  if (response.status === 204) return null;\n  return response.json();\n}\n\nasync function main() {\n  const users = await supabase('usuarios?on_conflict=whatsapp', {\n    method: 'POST',\n    body: JSON.stringify({\n      nome,\n      whatsapp,\n      email: email || null,\n      ativo: true\n    })\n  });\n\n  const user = Array.isArray(users) ? users[0] : users;\n\n  const existingAlbums = await supabase(`albuns?usuario_id=eq.${user.id}&select=*`, {\n    method: 'GET'\n  });\n\n  let album = existingAlbums[0];\n  if (!album) {\n    const albums = await supabase('albuns', {\n      method: 'POST',\n      body: JSON.stringify({\n        usuario_id: user.id,\n        nome: 'Album Copa 2026'\n      })\n    });\n    album = Array.isArray(albums) ? albums[0] : albums;\n  }\n\n  await supabase('sessoes_bot?on_conflict=whatsapp', {\n    method: 'POST',\n    body: JSON.stringify({\n      whatsapp,\n      estado: 'menu',\n      contexto: {\n        usuarioId: user.id,\n        albumId: album.id\n      },\n      updated_at: new Date().toISOString()\n    })\n  });\n\n  const welcomeMessage = `🎉 *Bem-vindo ao FigurinhaCerta, ${nome}!*\n\nSua Copa 2026 vai ser muito mais organizada agora! ⚽\n\nAqui está o que você pode fazer comigo:\n\n📸 *Cadastrar figurinhas* — Me manda uma foto da página do álbum\n🔍 *Consultar o que tem/falta* — É só perguntar por país\n🔄 *Ver suas repetidas* — Para fazer trocas certeiras\n\nPara começar, me manda uma foto de qualquer página do seu álbum!\n\n_Ou digite_ *AJUDA* _para ver todos os comandos._`;\n\n  const zapiUrl = `https://api.z-api.io/instances/${zapiInstance}/token/${zapiToken}/send-text`;\n  const zapiResponse = await fetch(zapiUrl, {\n    method: 'POST',\n    headers: {\n      'Content-Type': 'application/json',\n      ...(process.env.ZAPI_CLIENT_TOKEN ? { 'Client-Token': process.env.ZAPI_CLIENT_TOKEN } : {})\n    },\n    body: JSON.stringify({\n      phone: whatsapp,\n      message: welcomeMessage\n    })\n  });\n\n  if (!zapiResponse.ok) {\n    const text = await zapiResponse.text();\n    throw new Error(`Z-API boas-vindas: ${zapiResponse.status} ${text}`);\n  }\n\n  return [\n    {\n      json: {\n        approved: true,\n        usuario_id: user.id,\n        album_id: album.id,\n        whatsapp\n      }\n    }\n  ];\n}\n\nreturn main();\n"
+      },
+      "id": "code-processar-pagamento",
+      "name": "Processar Pagamento Aprovado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "respond-mp",
+      "name": "Responder Mercado Pago",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        -280,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-whatsapp",
+      "name": "Webhook - WhatsApp Z-API",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -980,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst body = input.body || input;\n\nconst phone = String(body.phone || body.whatsapp || body.senderPhone || '').replace(/\\D/g, '');\nconst message = String(body.message || body.text?.message || body.text || '').trim();\nconst normalizedMessage = message.toLowerCase();\nconst type = body.type || (body.imageUrl || body.image?.imageUrl ? 'image' : 'text');\nconst imageUrl = body.imageUrl || body.image?.imageUrl || body.image?.url || body.mediaUrl;\n\nconst supabaseUrl = process.env.SUPABASE_URL;\nconst supabaseKey = process.env.SUPABASE_KEY;\nconst zapiInstance = process.env.ZAPI_INSTANCE_ID;\nconst zapiToken = process.env.ZAPI_TOKEN;\n\nif (!phone) throw new Error('Webhook Z-API recebido sem phone.');\nif (!supabaseUrl || !supabaseKey || !zapiInstance || !zapiToken) {\n  throw new Error('Configure SUPABASE_URL, SUPABASE_KEY, ZAPI_INSTANCE_ID e ZAPI_TOKEN.');\n}\n\nconst supabaseHeaders = {\n  apikey: supabaseKey,\n  Authorization: `Bearer ${supabaseKey}`,\n  'Content-Type': 'application/json'\n};\n\nasync function supabase(path, options = {}) {\n  const response = await fetch(`${supabaseUrl}/rest/v1/${path}`, {\n    ...options,\n    headers: {\n      ...supabaseHeaders,\n      ...(options.headers || {})\n    }\n  });\n\n  if (!response.ok) {\n    const text = await response.text();\n    throw new Error(`Supabase ${path}: ${response.status} ${text}`);\n  }\n\n  if (response.status === 204) return null;\n  return response.json();\n}\n\nasync function sendZapi(endpoint, payload) {\n  const response = await fetch(`https://api.z-api.io/instances/${zapiInstance}/token/${zapiToken}/${endpoint}`, {\n    method: 'POST',\n    headers: {\n      'Content-Type': 'application/json',\n      ...(process.env.ZAPI_CLIENT_TOKEN ? { 'Client-Token': process.env.ZAPI_CLIENT_TOKEN } : {})\n    },\n    body: JSON.stringify(payload)\n  });\n\n  if (!response.ok) {\n    const text = await response.text();\n    throw new Error(`Z-API ${endpoint}: ${response.status} ${text}`);\n  }\n}\n\nasync function sendText(text) {\n  await sendZapi('send-text', {\n    phone,\n    message: text\n  });\n}\n\nasync function sendButtons(text, buttons) {\n  await sendZapi('send-button-list', {\n    phone,\n    message: text,\n    buttonList: {\n      buttons: buttons.map((button) => ({\n        id: button.id,\n        label: button.text\n      }))\n    }\n  });\n}\n\nasync function sendCountryList(countries) {\n  await sendZapi('send-option-list', {\n    phone,\n    title: '🌎 Escolha o País',\n    buttonLabel: 'Ver países',\n    sections: [\n      {\n        title: 'Países da Copa 2026',\n        rows: countries.map((country) => ({\n          id: country.codigo,\n          title: `${country.flag || '🏳️'} ${country.nome}`\n        }))\n      }\n    ]\n  });\n}\n\nasync function updateSession(state, context) {\n  await supabase('sessoes_bot?on_conflict=whatsapp', {\n    method: 'POST',\n    headers: {\n      Prefer: 'resolution=merge-duplicates,return=representation'\n    },\n    body: JSON.stringify({\n      whatsapp: phone,\n      estado: state,\n      contexto: context,\n      updated_at: new Date().toISOString()\n    })\n  });\n}\n\nconst defaultCountries = [\n  { nome: 'Brasil', codigo: 'BRA', flag: '🇧🇷' },\n  { nome: 'Argentina', codigo: 'ARG', flag: '🇦🇷' },\n  { nome: 'França', codigo: 'FRA', flag: '🇫🇷' },\n  { nome: 'Alemanha', codigo: 'DEU', flag: '🇩🇪' },\n  { nome: 'Espanha', codigo: 'ESP', flag: '🇪🇸' },\n  { nome: 'Portugal', codigo: 'POR', flag: '🇵🇹' },\n  { nome: 'Inglaterra', codigo: 'ENG', flag: '🏴' },\n  { nome: 'Itália', codigo: 'ITA', flag: '🇮🇹' }\n];\n\nasync function getCountries() {\n  const rows = await supabase('catalogo?select=pais,codigo_pais&order=pais.asc', {\n    method: 'GET'\n  });\n\n  const byCode = new Map();\n  for (const row of rows || []) {\n    if (!byCode.has(row.codigo_pais)) {\n      byCode.set(row.codigo_pais, {\n        nome: row.pais,\n        codigo: row.codigo_pais,\n        flag: ''\n      });\n    }\n  }\n\n  return byCode.size > 0 ? [...byCode.values()] : defaultCountries;\n}\n\nfunction findCountry(countries) {\n  return countries.find((country) => {\n    return (\n      normalizedMessage.includes(country.nome.toLowerCase()) ||\n      normalizedMessage.includes(country.codigo.toLowerCase()) ||\n      normalizedMessage === country.codigo.toLowerCase()\n    );\n  });\n}\n\nasync function showMenu(context) {\n  await updateSession('menu', context);\n  await sendButtons(\n    `🏠 *Menu FigurinhaCerta*\n\nEscolha uma opção ou digite o que você precisa:\n\n📸 *Cadastrar figurinhas* — envie uma foto da página\n🔍 *Consultar por país* — exemplo: Brasil ou BRA\n🔄 *Repetidas* — veja figurinhas para troca`,\n    [\n      { id: 'cadastrar_figurinhas', text: '📸 Cadastrar figurinhas' },\n      { id: 'consultar_figurinhas', text: '🔍 Consultar figurinhas' },\n      { id: 'repetidas', text: '🔄 Ver repetidas' }\n    ]\n  );\n}\n\nasync function showRepeated(context) {\n  const repeated = await supabase(\n    `figurinhas?album_id=eq.${context.albumId}&repetidas=gt.0&select=numero,pais,repetidas&order=pais.asc`,\n    { method: 'GET' }\n  );\n\n  if (!repeated.length) {\n    await sendText('Você ainda não tem figurinhas repetidas cadastradas. Quando tiver, eu listo aqui para facilitar suas trocas.');\n    return;\n  }\n\n  const lines = repeated.map((item) => `• ${item.numero} (${item.pais}) - ${item.repetidas}x`);\n  await sendText(`🔄 *Suas repetidas*\\n\\n${lines.join('\\n')}`);\n}\n\nasync function startPhotoRegistration(context) {\n  await updateSession('aguardando_foto', context);\n  await sendText('Perfeito! Me mande uma *foto* da página do álbum 📸\\n\\nTire a foto de perto e com boa iluminação.');\n}\n\nasync function upsertSticker(context, numero, pais, colada = true, repetidas = 0) {\n  await supabase('figurinhas?on_conflict=album_id,numero', {\n    method: 'POST',\n    headers: {\n      Prefer: 'resolution=merge-duplicates,return=representation'\n    },\n    body: JSON.stringify({\n      album_id: context.albumId,\n      numero,\n      pais,\n      colada,\n      repetidas\n    })\n  });\n}\n\nfunction parseAiJson(content) {\n  const clean = String(content || '')\n    .replace(/```json/g, '')\n    .replace(/```/g, '')\n    .trim();\n  return JSON.parse(clean);\n}\n\nasync function handlePhoto(context) {\n  if (!imageUrl) {\n    await sendText('Por favor, mande uma *foto* da página do álbum 📸');\n    return;\n  }\n\n  if (!process.env.OPENAI_API_KEY) {\n    throw new Error('OPENAI_API_KEY nao configurada.');\n  }\n\n  const imageResponse = await fetch(imageUrl);\n  const imageBuffer = await imageResponse.arrayBuffer();\n  const base64 = Buffer.from(imageBuffer).toString('base64');\n\n  const aiResponse = await fetch('https://api.openai.com/v1/chat/completions', {\n    method: 'POST',\n    headers: {\n      Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,\n      'Content-Type': 'application/json'\n    },\n    body: JSON.stringify({\n      model: 'gpt-4o-mini',\n      messages: [\n        {\n          role: 'user',\n          content: [\n            {\n              type: 'image_url',\n              image_url: {\n                url: `data:image/jpeg;base64,${base64}`\n              }\n            },\n            {\n              type: 'text',\n              text: `Esta é uma foto de páginas de um álbum de figurinhas da Copa do Mundo 2026.\n\nIdentifique e liste TODOS os números/códigos das figurinhas que estão COLADAS (presentes) nesta página.\n\nRetorne APENAS um JSON no formato:\n{\n  \"pais\": \"nome do país da página\",\n  \"figurinhas_coladas\": [\"BRA-1\", \"BRA-2\", \"BRA-3\"],\n  \"total_encontradas\": 8\n}\n\nSe não conseguir identificar claramente, retorne:\n{ \"erro\": \"imagem não legível\" }`\n            }\n          ]\n        }\n      ],\n      max_tokens: 500\n    })\n  });\n\n  if (!aiResponse.ok) {\n    const text = await aiResponse.text();\n    throw new Error(`OpenAI Vision: ${aiResponse.status} ${text}`);\n  }\n\n  const result = await aiResponse.json();\n  const parsed = parseAiJson(result.choices?.[0]?.message?.content);\n\n  if (parsed.erro) {\n    await sendText('Ops! Não consegui ler bem a imagem 😕\\n\\nTente tirar uma foto mais próxima e com boa iluminação, ou cadastre manualmente digitando o número da figurinha.');\n    return;\n  }\n\n  const stickers = parsed.figurinhas_coladas || [];\n  for (const numero of stickers) {\n    await upsertSticker(context, numero, parsed.pais, true, 0);\n  }\n\n  await updateSession('menu', context);\n  await sendButtons(\n    `✅ *${parsed.total_encontradas || stickers.length} figurinhas cadastradas!*\n\n*${parsed.pais}*: ${stickers.join(', ')}\n\nQuer cadastrar outra página?`,\n    [\n      { id: 'enviar_outra_foto', text: '📸 Enviar outra foto' },\n      { id: 'consultar_agora', text: '🔍 Consultar álbum' }\n    ]\n  );\n}\n\nasync function consultCountry(context) {\n  const countries = await getCountries();\n  const country = findCountry(countries);\n\n  if (!country) {\n    await updateSession('aguardando_pais', context);\n    await sendCountryList(countries.slice(0, 48));\n    return;\n  }\n\n  const catalog = await supabase(\n    `catalogo?codigo_pais=eq.${country.codigo}&select=numero,pais,codigo_pais&order=numero.asc`,\n    { method: 'GET' }\n  );\n  const stickers = await supabase(\n    `figurinhas?album_id=eq.${context.albumId}&pais=eq.${encodeURIComponent(country.nome)}&select=numero,pais,colada,repetidas&order=numero.asc`,\n    { method: 'GET' }\n  );\n\n  const glued = stickers.filter((sticker) => sticker.colada);\n  const repeated = stickers.filter((sticker) => Number(sticker.repetidas || 0) > 0);\n  const gluedNumbers = new Set(glued.map((sticker) => sticker.numero));\n  const missing = catalog.length\n    ? catalog.filter((sticker) => !gluedNumbers.has(sticker.numero)).map((sticker) => sticker.numero)\n    : [];\n\n  const missingBlock = catalog.length\n    ? missing.length > 0\n      ? `*Faltam:*\\n${missing.join(', ')}`\n      : '🏆 *País completo!*'\n    : '*Catálogo ainda não carregado para este país.*';\n\n  const repeatedBlock = repeated.length\n    ? `\\n\\n*Repetidas:*\\n${repeated.map((sticker) => `${sticker.numero}(${sticker.repetidas}x)`).join(', ')}`\n    : '';\n\n  const response = `${country.flag || '🏳️'} *${country.nome}*\n\n✅ Coladas: ${glued.length}\n❌ Faltando: ${catalog.length ? missing.length : 'catalogo pendente'}\n🔄 Repetidas: ${repeated.length}\n\n${missingBlock}${repeatedBlock}`;\n\n  await updateSession('visualizando_time', {\n    ...context,\n    paisAtual: country.codigo\n  });\n\n  await sendButtons(response, [\n    { id: 'cadastrar_figurinha', text: '➕ Cadastrar Figurinha' },\n    { id: 'consultar_outro_time', text: '🔄 Consultar Outro Time' },\n    { id: 'menu_principal', text: '🏠 Menu Principal' }\n  ]);\n}\n\nasync function ensureCustomer() {\n  const users = await supabase(`usuarios?whatsapp=eq.${phone}&ativo=eq.true&select=*`, {\n    method: 'GET'\n  });\n\n  if (!users.length) {\n    await sendText('Oi! Para usar o FigurinhaCerta, compre seu acesso vitalício por R$9,90 na landing page: https://figurinhacerta.com.br');\n    return null;\n  }\n\n  const user = users[0];\n  let albums = await supabase(`albuns?usuario_id=eq.${user.id}&select=*`, {\n    method: 'GET'\n  });\n\n  if (!albums.length) {\n    albums = await supabase('albuns', {\n      method: 'POST',\n      headers: {\n        Prefer: 'return=representation'\n      },\n      body: JSON.stringify({\n        usuario_id: user.id,\n        nome: 'Album Copa 2026'\n      })\n    });\n  }\n\n  const album = albums[0];\n  const sessions = await supabase(`sessoes_bot?whatsapp=eq.${phone}&select=*`, {\n    method: 'GET'\n  });\n  const session = sessions[0] || {\n    estado: 'inicio',\n    contexto: {}\n  };\n\n  return {\n    user,\n    album,\n    state: session.estado || 'inicio',\n    context: {\n      ...(session.contexto || {}),\n      usuarioId: user.id,\n      albumId: album.id\n    }\n  };\n}\n\nasync function main() {\n  const customer = await ensureCustomer();\n  if (!customer) {\n    return [{ json: { ok: true, action: 'purchase_required' } }];\n  }\n\n  const context = customer.context;\n  const command = normalizedMessage || String(body.buttonId || body.id || '').toLowerCase();\n\n  if (type === 'image' || customer.state === 'aguardando_foto') {\n    await handlePhoto(context);\n  } else if (command.includes('ajuda') || command.includes('menu') || command === 'menu_principal') {\n    await showMenu(context);\n  } else if (command.includes('cadastrar') || command.includes('foto') || command === 'enviar_outra_foto') {\n    await startPhotoRegistration(context);\n  } else if (command.includes('repetida')) {\n    await showRepeated(context);\n  } else if (command.includes('consultar') || command === 'consultar_agora' || customer.state === 'aguardando_pais') {\n    await consultCountry(context);\n  } else {\n    await consultCountry(context);\n  }\n\n  return [\n    {\n      json: {\n        ok: true,\n        phone,\n        state: customer.state\n      }\n    }\n  ];\n}\n\nreturn main();\n"
+      },
+      "id": "code-whatsapp-handler",
+      "name": "Bot WhatsApp - Maquina de Estados",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -760,
+        420
+      ],
+      "notes": "Gerencia INICIO, MENU, aguardando_pais, visualizando_time, aguardando_foto e consultas/repetidas conforme o guia."
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "respond-whatsapp",
+      "name": "Responder WhatsApp",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        -520,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## FigurinhaCerta\n\nVariaveis obrigatorias no Railway/N8N:\n- PUBLIC_BASE_URL\n- N8N_PUBLIC_URL\n- MP_ACCESS_TOKEN\n- SUPABASE_URL\n- SUPABASE_KEY\n- ZAPI_INSTANCE_ID\n- ZAPI_TOKEN\n- ZAPI_CLIENT_TOKEN (se sua conta Z-API exigir)\n- OPENAI_API_KEY\n\nWebhooks publicos:\n- /webhook/criar-preferencia\n- /webhook/mp-pagamento\n- /webhook/whatsapp",
+        "height": 420,
+        "width": 520
+      },
+      "id": "sticky-notes-config",
+      "name": "Notas de Configuracao",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1040,
+        -900
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook - Criar Preferencia": {
+      "main": [
+        [
+          {
+            "node": "Montar Preferencia Mercado Pago",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar Preferencia Mercado Pago": {
+      "main": [
+        [
+          {
+            "node": "Mercado Pago - Criar Preferencia",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mercado Pago - Criar Preferencia": {
+      "main": [
+        [
+          {
+            "node": "Responder Checkout",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook - Mercado Pago": {
+      "main": [
+        [
+          {
+            "node": "Mercado Pago - Buscar Pagamento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mercado Pago - Buscar Pagamento": {
+      "main": [
+        [
+          {
+            "node": "Processar Pagamento Aprovado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Processar Pagamento Aprovado": {
+      "main": [
+        [
+          {
+            "node": "Responder Mercado Pago",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook - WhatsApp Z-API": {
+      "main": [
+        [
+          {
+            "node": "Bot WhatsApp - Maquina de Estados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bot WhatsApp - Maquina de Estados": {
+      "main": [
+        [
+          {
+            "node": "Responder WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "name": "FigurinhaCerta"
+    }
+  ],
+  "triggerCount": 3,
+  "updatedAt": "2026-05-19T00:00:00.000Z",
+  "versionId": "figurinhacerta-guia-0266"
+}
