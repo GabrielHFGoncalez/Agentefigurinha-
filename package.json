@@ -1,0 +1,16 @@
+{
+  "name": "figurinhacerta",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "FigurinhaCerta - WhatsApp bot for FIFA World Cup 2026 sticker album management",
+  "scripts": {
+    "dev": "npx serve . -l 3000",
+    "lint": "eslint n8n/",
+    "lint:fix": "eslint n8n/ --fix"
+  },
+  "devDependencies": {
+    "eslint": "^9.0.0",
+    "serve": "^14.2.0"
+  }
+}
